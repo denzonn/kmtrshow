@@ -13,8 +13,9 @@ return new class extends Migration
     {
         Schema::create('pemesanan', function (Blueprint $table) {
             $table->id();
-            $table->string('nama')->unique();   // hanya nama, unique
-            $table->json('kursi');              // simpan daftar kursi
+            $table->string('nama')->unique();
+            $table->json('kursi');
+            $table->string('status')->default('completed'); // completed
             $table->timestamps();
         });
     }

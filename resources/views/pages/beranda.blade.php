@@ -88,6 +88,10 @@
 
 @push('addon-script')
     <script>
+        function isOccupied(label) {
+            return occupiedSeats.includes(label);
+        }
+
         const occupiedSeats = @json($occupiedSeats);
 
         const layoutLantai1 = {
@@ -172,14 +176,14 @@
                         // L = 6x3 + 1 baris tambahan 3 kursi
                         {
                             code: "L",
-                            w: 8,
-                            h: 3
+                            w: 6,
+                            h: 4
                         },
 
                         {
                             code: "M",
-                            w: 5,
-                            h: 3
+                            w: 6,
+                            h: 2
                         },
                         {
                             code: "N",
@@ -203,15 +207,15 @@
                         },
                         {
                             code: "U",
-                            w: 5,
-                            h: 3
+                            w: 6,
+                            h: 2
                         },
 
                         // V = 6x3 + 1 baris tambahan 3 kursi
                         {
                             code: "V",
-                            w: 8,
-                            h: 3
+                            w: 6,
+                            h: 4
                         },
 
                         {
@@ -225,7 +229,7 @@
                     label: "Back Row",
                     blocks: [{
                             code: "O",
-                            patterned: [13, 13, 13, 13, 1]
+                            patterned: [13, 13, 13, 13, 7]
                         },
 
                         {
@@ -237,7 +241,7 @@
                         // T = 13x4 + extra 1 kursi
                         {
                             code: "T",
-                            patterned: [13, 13, 13, 13, 1]
+                            patterned: [13, 13, 13, 13, 7]
                         }
                     ]
                 }
@@ -336,9 +340,19 @@ data-label="${group}${seatCounter[group]}"
 
         function activateSeatClicks() {
             document.querySelectorAll("[data-seat]").forEach(box => {
-                box.addEventListener("click", () => {
+                box.onclick = () => {
                     let seatId = box.dataset.seat;
                     let seatLabel = box.dataset.label;
+
+                    // ✅ CEK JIKA SUDAH TERISI
+                    if (isOccupied(seatLabel)) {
+                        Swal.fire({
+                            icon: "info",
+                            title: "Kursi Tidak Tersedia",
+                            text: `Kursi ${seatLabel} sudah dipesan. Silakan pilih kursi lain.`,
+                        });
+                        return;
+                    }
 
                     // cek apakah sudah dipilih
                     let exists = selectedSeats.find(s => s.id === seatId);
@@ -349,25 +363,58 @@ data-label="${group}${seatCounter[group]}"
                         box.classList.remove("bg-yellow-500");
                         box.classList.add("bg-slate-200");
                     } else {
-                        selectedSeats.push({
-                            id: seatId,
-                            label: seatLabel
-                        });
-                        box.classList.remove("bg-slate-200");
-                        box.classList.add("bg-yellow-500");
+                        fetch("{{ route('kursi.lock') }}", {
+                                method: "POST",
+                                headers: {
+                                    "Content-Type": "application/json",
+                                    "X-CSRF-TOKEN": "{{ csrf_token() }}"
+                                },
+                                body: JSON.stringify({
+                                    kursi: seatLabel
+                                })
+                            })
+                            .then(res => res.json())
+                            .then(res => {
+
+                                if (res.status !== 'locked') {
+                                    Swal.fire({
+                                        icon: "warning",
+                                        title: "Tidak Bisa Dipilih",
+                                        text: res.message || "Kursi sedang dipilih orang lain"
+                                    });
+                                    return;
+                                }
+
+                                // ✅ LOCK BERHASIL → BARU MASUKKAN KE SELECTED
+                                selectedSeats.push({
+                                    id: seatId,
+                                    label: seatLabel
+                                });
+
+                                box.classList.remove("bg-slate-200");
+                                box.classList.add("bg-yellow-500");
+
+                                document.getElementById("selected-seats").innerText =
+                                    selectedSeats.map(s => s.label).join(", ");
+
+                                document.getElementById("selected-count").innerText =
+                                    selectedSeats.length;
+
+                                document.getElementById("btn-book").disabled = false;
+                            });
                     }
 
-                    // tampilkan label
                     document.getElementById("selected-seats").innerText =
                         selectedSeats.length ?
                         selectedSeats.map(s => s.label).join(", ") :
                         "-";
 
-                    document.getElementById("selected-count").innerText = selectedSeats.length;
+                    document.getElementById("selected-count").innerText =
+                        selectedSeats.length;
 
-                    // aktifkan tombol jika ada pilihan
-                    document.getElementById("btn-book").disabled = selectedSeats.length === 0;
-                });
+                    document.getElementById("btn-book").disabled =
+                        selectedSeats.length === 0;
+                };
             });
         }
 
@@ -504,10 +551,14 @@ data-label="${group}${seatCounter[group]}"
             occupiedSeats.forEach(seat => {
                 let box = document.querySelector(`[data-label="${seat}"]`);
                 if (box) {
-                    box.classList.remove("bg-slate-200", "hover:bg-yellow-500");
-                    box.classList.add("bg-rose-500");
-                    box.classList.add("text-white");
-                    box.style.pointerEvents = "none";
+                    box.classList.remove(
+                        "bg-slate-200",
+                        "hover:bg-yellow-500",
+                        "bg-yellow-500"
+                    );
+                    box.classList.add("bg-rose-500", "text-white");
+                    box.style.cursor = "not-allowed";
+                    box.style.pointerEvents = "none"; // ✅ PASTI GA BISA KLIK
                 }
             });
         }
